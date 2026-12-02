@@ -316,56 +316,76 @@ class VoronoiGrid:
         inner_indices = list(all_indices - outer_set - neighbor_set)
         return inner_indices
 
-    def cell_proliferation(self, n=1, mode='area', concentrations=None, target_indices=None):
+    def cell_proliferation(self, n=1, mode='area', concentrations=None, target_indices=None,
+                           daughter_separation=0.75):
+        """Divide ``n`` interior cells, or the cells listed in ``target_indices``.
+
+        Each mother is split along the long axis of its Voronoi polygon. The two
+        daughters are placed symmetrically about the mother's position,
+        ``daughter_separation * cell_dist`` apart, and both inherit its state.
+        The separation factor must be finite and positive. Explicit targets
+        index the cells present at the start of the event. Each original cell
+        can divide at most once per event.
+        """
+        from operator import index
         from scipy.spatial import ConvexHull
+
+        if not np.isfinite(daughter_separation) or daughter_separation <= 0:
+            raise ValueError('daughter_separation must be finite and positive')
+
         new_cells = []
-        new_conc = []
+        divided = set()
+        initial_cell_count = len(self.cells)
+        if target_indices is not None:
+            target_indices = [index(target) for target in target_indices]
         n_iters = len(target_indices) if target_indices is not None else n
         for iter_idx in range(n_iters):
             vor = self.vor  # 每次都用最新的
-            inner_indices = self.get_inner_cell_indices()
-            # 計算面積
-            areas = []
-            for i in inner_indices:
-                region = vor.regions[vor.point_region[i]]
-                polygon = [vor.vertices[v] for v in region]
-                try:
-                    hull = ConvexHull(polygon)
-                    areas.append(hull.volume)
-                except:
-                    areas.append(0)
-            if not areas:
-                break
             if target_indices is not None:
-                if target_indices[iter_idx] >= len(self.cells):
-                    continue
                 idx = target_indices[iter_idx]
+                if idx < 0:
+                    idx += initial_cell_count
+                if not 0 <= idx < initial_cell_count or idx in divided:
+                    continue
             else:
-                # 選最大面積
+                inner_indices = [i for i in self.get_inner_cell_indices() if i not in divided]
+                if not inner_indices:
+                    break
                 if mode == 'area':
-                    idx = inner_indices[np.argmax(areas)]
+                    # 選最大面積
+                    areas = []
+                    for i in inner_indices:
+                        region = vor.regions[vor.point_region[i]]
+                        polygon = [vor.vertices[v] for v in region]
+                        try:
+                            areas.append(ConvexHull(polygon).volume)
+                        except Exception:
+                            areas.append(0)
+                    idx = inner_indices[int(np.argmax(areas))]
                 elif mode == 'random':
-                    idx = np.random.choice(inner_indices)
+                    idx = int(np.random.choice(inner_indices))
                 else:
                     raise ValueError('mode 必須為 area 或 random')
-            # 分裂
+            # 分裂：沿多邊形長軸，子細胞對稱放置
+            center = self.cells[idx].copy()
             region = vor.regions[vor.point_region[idx]]
-            polygon = np.array([vor.vertices[v] for v in region])
-            center = self.cells[idx]
-            cov = np.cov(polygon - center, rowvar=False)
-            eigvals, eigvecs = np.linalg.eigh(cov)
-            axis = eigvecs[:, np.argmax(eigvals)]
-            offset = axis * self.cell_dist * 0.75    # 0.75 is a magic number
-            self.cells[idx] = self.cells[idx] - offset
-            new_cell = center + offset
-            new_cells_arr = np.vstack([self.cells, new_cell])
-            
+            polygon = np.array([vor.vertices[v] for v in region if v >= 0])
+            axis = np.array([1.0, 0.0])
+            if len(polygon) >= 3:
+                eigvals, eigvecs = np.linalg.eigh(np.cov(polygon - center, rowvar=False))
+                axis = eigvecs[:, np.argmax(eigvals)]
+            offset = axis * self.cell_dist * daughter_separation / 2
+            cells = self.cells.copy()
+            cells[idx] = center - offset
+            cells = np.vstack([cells, center + offset])
+
             if concentrations is not None:
-                new_conc.append(concentrations[idx])
                 concentrations = np.vstack([concentrations, concentrations[idx]])
-                
-            self._safe_update_voronoi(new_cells_arr)
-            new_cells.append(len(self.cells)-1)
+
+            self._safe_update_voronoi(cells)
+            new_index = len(self.cells) - 1
+            new_cells.append(new_index)
+            divided.update((idx, new_index))
         if concentrations is not None:
             return new_cells, concentrations
         return new_cells
