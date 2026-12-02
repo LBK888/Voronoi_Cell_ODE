@@ -323,23 +323,29 @@ class VoronoiGrid:
         Each mother is split along the long axis of its Voronoi polygon. The two
         daughters are placed symmetrically about the mother's position,
         ``daughter_separation * cell_dist`` apart, and both inherit its state.
-        A cell that divided, or was born, earlier in the same call is not
-        selected again, so one event cannot stack daughters on one site.
-
-        Releases up to v2026.11.19 modified ``self.cells`` in place through a
-        NumPy view, which left one daughter at the mother's position and could
-        produce near-coincident seeds when two divisions shared one event.
-        The default separation keeps the 0.75 spacing of those releases.
+        The separation factor must be finite and positive. Explicit targets
+        index the cells present at the start of the event. Each original cell
+        can divide at most once per event.
         """
+        from operator import index
         from scipy.spatial import ConvexHull
+
+        if not np.isfinite(daughter_separation) or daughter_separation <= 0:
+            raise ValueError('daughter_separation must be finite and positive')
+
         new_cells = []
         divided = set()
+        initial_cell_count = len(self.cells)
+        if target_indices is not None:
+            target_indices = [index(target) for target in target_indices]
         n_iters = len(target_indices) if target_indices is not None else n
         for iter_idx in range(n_iters):
             vor = self.vor  # 每次都用最新的
             if target_indices is not None:
-                idx = int(target_indices[iter_idx])
-                if idx >= len(self.cells) or idx in divided:
+                idx = target_indices[iter_idx]
+                if idx < 0:
+                    idx += initial_cell_count
+                if not 0 <= idx < initial_cell_count or idx in divided:
                     continue
             else:
                 inner_indices = [i for i in self.get_inner_cell_indices() if i not in divided]

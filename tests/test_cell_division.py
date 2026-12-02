@@ -7,6 +7,7 @@ from voronoi_grid import MovementPlan, VoronoiGrid
 
 class CellDivisionTests(unittest.TestCase):
     def setUp(self):
+        self.addCleanup(np.random.set_state, np.random.get_state())
         np.random.seed(3)
         self.grid = VoronoiGrid((30, 5), 1.0, 0.35, 'honeycomb')
 
@@ -60,6 +61,36 @@ class CellDivisionTests(unittest.TestCase):
         new = self.grid.cell_proliferation(target_indices=[target, target])
         self.assertEqual(len(new), 1)
         self.assertEqual(self._moved(before), [target])
+
+    def test_signed_targets_use_the_original_cell_rows(self):
+        before = self.grid.copy_cells()
+        first = self.grid.get_inner_cell_indices()[0]
+        last = len(before) - 1
+        new = self.grid.cell_proliferation(target_indices=[first, np.int64(-1), last])
+        self.assertEqual(len(new), 2)
+        self.assertEqual(self._moved(before), [first, last])
+
+    def test_out_of_range_targets_are_skipped(self):
+        before = self.grid.copy_cells()
+        first = self.grid.get_inner_cell_indices()[0]
+        new = self.grid.cell_proliferation(target_indices=[first, len(before), -len(before) - 1])
+        self.assertEqual(len(new), 1)
+        self.assertEqual(self._moved(before), [first])
+
+    def test_noninteger_target_leaves_the_grid_unchanged(self):
+        before = self.grid.copy_cells()
+        first = self.grid.get_inner_cell_indices()[0]
+        with self.assertRaises(TypeError):
+            self.grid.cell_proliferation(target_indices=[first, first + 0.5])
+        np.testing.assert_array_equal(self.grid.cells, before)
+
+    def test_invalid_separation_leaves_the_grid_unchanged(self):
+        before = self.grid.copy_cells()
+        for separation in (0, -0.5, np.inf, np.nan):
+            with self.subTest(separation=separation):
+                with self.assertRaisesRegex(ValueError, 'finite and positive'):
+                    self.grid.cell_proliferation(daughter_separation=separation)
+                np.testing.assert_array_equal(self.grid.cells, before)
 
 
 if __name__ == '__main__':
