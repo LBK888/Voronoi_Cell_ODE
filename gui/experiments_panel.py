@@ -116,7 +116,7 @@ class ExperimentsPanel(QWidget):
         self.figure = Figure(layout='constrained')
         self.canvas = FigureCanvasQTAgg(self.figure)
         result_layout.addWidget(self.canvas, 1)
-        self.progress_label = QLabel('Statistics include all living cells. Failed runs appear in gray; details are included in the CSV export.')
+        self.progress_label = QLabel('Statistics use interior cells. Failed runs appear in gray with details in the CSV export.')
         self.progress_label.setWordWrap(True)
         result_layout.addWidget(self.progress_label)
         install_figure_menu(self.canvas, self, 'experiment.pdf', enabled=lambda: self.result is not None)
@@ -285,7 +285,7 @@ class ExperimentsPanel(QWidget):
         draw_heatmap(self.figure, result)
         failed = sum(bool(record['error']) for record in result.records)
         self.summary.setText(f'{len(result.x_values)} × {len(result.y_values)} pixels · {request.repeats} replicate(s) / pixel · seed {request.seed} · {failed} failed run(s)')
-        self.progress_label.setText('Complete. Right-click to copy the heatmap. Export Data includes replicate values, errors and model settings.'
+        self.progress_label.setText('Statistics use interior cells. Right-click to copy the heatmap. Export Data includes sample counts and run details.'
                                     + (f' {len(result.warnings)} model warning(s); see exported settings.' if result.warnings else ''))
         self.canvas.draw_idle()
         self.status_changed.emit(f'Experiment complete: {failed} failed run(s).')

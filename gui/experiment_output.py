@@ -31,7 +31,7 @@ def draw_heatmap(figure, result):
     axis.set_xlabel(request.x.label + (' (initial)' if request.x.kind == 'initial' else ''))
     axis.set_ylabel(request.y.label + (' (initial)' if request.y.kind == 'initial' else ''))
     metric = METRICS[request.metric]
-    axis.set_title(f'{request.observable_label}\n{metric}')
+    axis.set_title(f'{request.observable_label} · interior cells\n{metric}')
     figure.colorbar(image, ax=axis, label=metric)
 
 

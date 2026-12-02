@@ -82,7 +82,7 @@ class SimulationSession:
         )
 
     def run(self, progress_callback=None, check_cancel=None,
-            warning_callback=None):
+            warning_callback=None, *, frame_callback=None):
         lifecycle = self.request.lifecycle
         scheduled_steps = self._scheduled_steps()
         history, cell_positions = self.model.simulate(
@@ -96,6 +96,7 @@ class SimulationSession:
             progress_callback=progress_callback,
             check_cancel=check_cancel,
             warning_callback=warning_callback,
+            frame_callback=frame_callback,
         )
         return SimulationResult(
             history=list(history),

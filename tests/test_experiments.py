@@ -12,7 +12,7 @@ from gui.response_dynamics import response_dynamics
 from voronoi_grid import VoronoiGrid
 
 
-CELLS = np.array([[0., 0.], [2., 0.], [2., 2.], [0., 2.], [1., 1.]])
+CELLS = np.array([(x, y) for y in range(-2, 3) for x in range(-2, 3)], dtype=float)
 ODE = '''
 def helper(a, b):
     return a + b
@@ -63,6 +63,54 @@ class ExperimentTests(unittest.TestCase):
             self.assertAlmostEqual(response_dynamics(wave, dt)['frequency'], .25)
             for trace in (np.ones_like(times), -times, times[:4]):
                 self.assertTrue(all(np.isnan(x) for x in response_dynamics(trace, dt).values()))
+
+    def test_sweep_excludes_boundary_values_from_endpoints_and_dynamics(self):
+        simulation = replace(self.simulation, duration=1.,
+                             ode_source='''
+def ode(Y, t, params, cells):
+    interior = (cells == 0).all(axis=1)
+    return np.where(interior[:, None], 2., 100.) * np.ones_like(Y)
+''')
+        result = ExperimentRunner(replace(self.request, simulation=simulation, metric='rise_slope')).run()
+        np.testing.assert_allclose([r['final_mean'] for r in result.records], 1.8)
+        np.testing.assert_allclose(result.values, 2.)
+        self.assertTrue(all(r['final_interior_cells'] == 1 for r in result.records))
+
+    def test_sweep_samples_the_current_interior_after_movement(self):
+        simulation = replace(self.simulation, ode_source='''
+def ode(Y, t, params, cells):
+    rate = np.where((cells == 0).all(axis=1), 2., 100.)
+    return rate[:, None] * np.ones_like(Y) if t < .15 else np.zeros_like(Y)
+
+def mechanics(Y, t, params, cells):
+    if t < .15:
+        moved = cells.copy()
+        moved[[0, 12]] = cells[[12, 0]]
+        return {'forces': moved - cells}
+    return {}
+''')
+        result = ExperimentRunner(replace(self.request, simulation=simulation, metric='tail_mean',
+                                          tail_fraction=1.)).run()
+        np.testing.assert_allclose([r['final_mean'] for r in result.records], 10.)
+        np.testing.assert_allclose(result.values, 7.5)
+
+    def test_sweep_counts_interior_daughters(self):
+        simulation = replace(self.simulation, ode_source=ODE + '''
+def mechanics(Y, t, params, cells):
+    return {'divide': [12]} if t < .15 else {}
+''')
+        result = ExperimentRunner(replace(self.request, simulation=simulation)).run()
+        self.assertTrue(all(r['final_interior_cells'] == 2 for r in result.records))
+        self.assertTrue(np.isfinite(result.values).all())
+
+    def test_sweep_reports_an_empty_interior(self):
+        cells = np.array([[0., 0.], [2., 0.], [2., 2.], [0., 2.], [1., 1.]])
+        simulation = replace(self.simulation, grid=VoronoiGrid.from_cells(cells))
+        result = ExperimentRunner(replace(self.request, simulation=simulation)).run()
+        self.assertTrue(np.isnan(result.values).all())
+        for record in result.records:
+            self.assertEqual(record['final_interior_cells'], 0)
+            self.assertIn('No interior cells', record['error'])
 
     def test_two_movement_axes_reach_simulation_and_export_features(self):
         simulation = replace(self.simulation, duration=1.,

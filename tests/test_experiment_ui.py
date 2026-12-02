@@ -131,6 +131,8 @@ class ExperimentUiTests(unittest.TestCase):
         self.assertGreaterEqual(panel.metric.findData('frequency'), 0)
 
     def test_real_tab_worker_heatmap_exports_and_settings_roundtrip(self):
+        cells = [(x, y) for y in range(5) for x in range(5)]
+        self.window.preview_canvas.set_grid(VoronoiGrid.from_cells(cells))
         tabs = self.window.settings_tabs
         self.assertEqual([tabs.tabText(i) for i in range(tabs.count())][-2:], ['Run', 'Experiments'])
         tabs.setCurrentIndex(self.window.experiments_tab_index)
@@ -157,11 +159,13 @@ class ExperimentUiTests(unittest.TestCase):
         table = pd.read_csv(csv)
         self.assertEqual(len(table), 4)
         np.testing.assert_allclose(table.final_mean, table.response)
+        np.testing.assert_equal(table.final_interior_cells.to_numpy(), np.ones(4))
         self.assertTrue(table[['rise_slope', 'onset_time', 'frequency']].isna().all().all())
         np.testing.assert_allclose(table.pixel_mean, [1.2, 1.5, 1.5, 1.8])
         metadata = json.loads(csv.with_name('sweep_settings.json').read_text(encoding='utf-8'))
         self.assertEqual(metadata['x']['target'], 'a')
-        self.assertEqual(metadata['initial_cell_positions'], self.cells.tolist())
+        self.assertEqual(metadata['initial_cell_positions'], [list(point) for point in cells])
+        self.assertIn('direct Voronoi neighbors', metadata['spatial_sampling'])
         saved = self.window.save_config()
         panel.x_axis.minimum.setText('999')
         self.window.apply_config(saved)

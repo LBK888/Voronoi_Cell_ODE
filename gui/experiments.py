@@ -96,19 +96,25 @@ class ExperimentResult:
             'cell_dist': request.simulation.grid.cell_dist,
             'warnings': self.warnings,
             'time_sampling': 'np.arange(0, T, dT); final frame is before T',
-            'dynamics_signal': 'Spatial mean of observable across living cells at each frame. '
+            'spatial_sampling': 'Each frame excludes unbounded or empty Voronoi regions and '
+                                'their direct Voronoi neighbors.',
+            'dynamics_signal': 'Spatial mean of observable across interior cells at each frame. '
                                'Blank dynamic metrics indicate unresolved events.',
             'aggregation': 'All replicates must succeed; otherwise the pixel is NaN. std uses ddof=0.',
         }
 
 
-def measure_response(history, observable, metric, tail_fraction):
-    """Spatial statistics include all living cells, including boundary cells."""
+def _validate_finite_history(history):
     for frame in history:
         if not np.isfinite(np.asarray(frame, dtype=float)).all():
             raise ValueError('Simulation contains non-finite values; reduce dT or review the model')
+
+
+def measure_response(history, observable, metric, tail_fraction):
+    """Compute spatial statistics over the supplied sample for each frame."""
+    _validate_finite_history(history)
     if not history or not len(history[-1]):
-        raise ValueError('No living cells at the final frame')
+        raise ValueError('No sampled cells at the final frame')
     last = np.asarray(history[-1], dtype=float)[:, observable]
     if metric == 'final_mean':
         return float(np.mean(last))
@@ -122,7 +128,7 @@ def measure_response(history, observable, metric, tail_fraction):
     start = max(0, len(history) - max(1, int(np.ceil(len(history) * tail_fraction))))
     tail = history[start:]
     if any(not len(frame) for frame in tail):
-        raise ValueError('No living cells in the analysis window')
+        raise ValueError('No sampled cells in the analysis window')
     means = np.array([np.mean(np.asarray(frame)[:, observable]) for frame in tail])
     if metric == 'tail_mean':
         return float(means.mean())
@@ -178,6 +184,7 @@ class ExperimentRunner:
 
     def _sweep(self, progress_callback, check_cancel):
         request = self.request
+        observable_columns = slice(request.observable, request.observable + 1)
         shape = (len(self.y_values), len(self.x_values))
         values, deviations = np.full(shape, np.nan), np.full(shape, np.nan)
         records, warnings = [], []
@@ -216,6 +223,7 @@ class ExperimentRunner:
                         targets[axis.kind][axis.target] = float(value)
                     response, error = np.nan, ''
                     features = dict.fromkeys(('final_mean', 'rise_slope', 'onset_time', 'frequency'), np.nan)
+                    final_interior_cells = None
                     try:
                         simulation = replace(
                             request.simulation,
@@ -225,6 +233,16 @@ class ExperimentRunner:
                             movement=replace(request.simulation.movement, **movement),
                         )
                         session = SimulationSession(simulation)
+                        interior_history = []
+                        last_voronoi = None
+                        interior_indices = []
+
+                        def sample_interior(frame, grid):
+                            nonlocal last_voronoi, interior_indices
+                            if grid.vor is not last_voronoi:
+                                last_voronoi = grid.vor
+                                interior_indices = grid.get_inner_cell_indices()
+                            interior_history.append(frame[interior_indices, observable_columns])
 
                         def progress(step, steps):
                             ensure_running()
@@ -232,26 +250,33 @@ class ExperimentRunner:
                             report(percent, f'Run {completed + 1}/{total}: X={x:.4g}, Y={y:.4g}')
 
                         result = session.run(progress_callback=progress, check_cancel=check_cancel,
-                                             warning_callback=warn)
+                                             warning_callback=warn, frame_callback=sample_interior)
                         ensure_running()
-                        features['final_mean'] = measure_response(result.history, request.observable,
+                        final_interior_cells = len(interior_history[-1])
+                        if not final_interior_cells:
+                            raise ValueError('No interior cells at the final frame')
+                        _validate_finite_history(result.history)
+                        features['final_mean'] = measure_response(interior_history, 0,
                                                                   'final_mean', request.tail_fraction)
-                        means = [np.mean(frame[:, request.observable]) if len(frame) else np.nan
-                                 for frame in result.history]
+                        means = [np.mean(frame) if len(frame) else np.nan for frame in interior_history]
                         features.update(response_dynamics(means, float(result.params['dT'])))
                         if request.metric in features:
                             response = features[request.metric]
                             if not np.isfinite(response):
-                                error = f'{request.metric} unresolved in sampled spatial mean'
+                                if any(not len(frame) for frame in interior_history):
+                                    error = 'No interior cells in at least one frame of the response trace'
+                                else:
+                                    error = f'{request.metric} unresolved in sampled interior mean'
                         else:
-                            response = measure_response(result.history, request.observable,
+                            response = measure_response(interior_history, 0,
                                                         request.metric, request.tail_fraction)
                     except ExperimentCancelled:
                         raise
                     except Exception as exception:
                         error = str(exception)
                     records.append(dict(x=float(x), y=float(y), replicate=repeat + 1,
-                                        seed=seed, response=response, error=error, **features))
+                                        seed=seed, response=response, error=error, **features,
+                                        final_interior_cells=final_interior_cells))
                     responses.append(response)
                     completed += 1
                     report(int(100 * completed / total), f'Completed {completed}/{total} runs')

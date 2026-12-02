@@ -16,9 +16,9 @@ Enable automation under **Agent → Enable Agent CLI**, then open **Connection I
 
 ## This release
 
-v2026.12.02 places daughter cells symmetrically around the mother's original position and limits each starting cell to one division per event. Re-run simulations that used cell division in v2026.11.19 or earlier if you need results from the corrected placement.
+v2026.12.02.1 measures Experiments responses on interior cells. Each frame excludes unbounded or empty Voronoi regions and their direct neighbors. The replicate CSV records the final interior cell count.
 
-v2026.12.02 將兩個子細胞對稱放在母細胞原位置的兩側，每個起始細胞在同一事件中最多分裂一次。若要用修正後的位置重現舊版啟用了細胞分裂的分析，請重新執行模擬。
+v2026.12.02.1 的 Experiments 逐幀統計內圈細胞，排除無界或無多邊形區域的細胞及其直接鄰居。每次試驗的 CSV 記錄最後一幀的內圈細胞數。
 
 The application executes user-authored Python model code. Use trusted models on your own computer, as described in the main project README.
 
@@ -29,7 +29,7 @@ Use the runtime checkout on Windows with 64-bit Python 3.12:
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r packaging\requirements-windows.txt -c packaging\constraints-windows.txt
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe packaging\build_windows.py --version 2026.12.02
+.\.venv\Scripts\python.exe packaging\build_windows.py --version 2026.12.02.1
 ```
 
 Build outputs stay in `build/` and `dist/`. The packaged smoke test checks the GUI, external templates, model execution, exports, editors and headless CLI jobs. `SHA256SUMS.txt` identifies the EXE and ZIP files. `third_party/` in the Windows ZIP contains dependency licenses, build package versions and FFmpeg source/build links.

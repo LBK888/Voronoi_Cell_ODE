@@ -36,7 +36,7 @@ class BiophysicsModel:
         dy = self.ode_func(y, t, self.params)
         return dy.flatten()
 
-    def simulate(self, T, proliferation_steps=None, apoptosis_steps=None, proliferation_n=5, apoptosis_n=3, proliferation_mode='area', apoptosis_mode='area', progress_callback=None, check_cancel=None, warning_callback=None):
+    def simulate(self, T, proliferation_steps=None, apoptosis_steps=None, proliferation_n=5, apoptosis_n=3, proliferation_mode='area', apoptosis_mode='area', progress_callback=None, check_cancel=None, warning_callback=None, frame_callback=None):
         """
         T: 總模擬時間
         proliferation_steps: list, 在哪些步驟進行細胞分裂
@@ -46,6 +46,7 @@ class BiophysicsModel:
         progress_callback: function(current_step, total_steps)
         check_cancel: function() -> bool (returns True if should cancel)
         warning_callback: function(msg)
+        frame_callback: function(state, grid), after the initial and each saved frame
         """
         import numpy as np
         try:
@@ -61,6 +62,8 @@ class BiophysicsModel:
         cell_ids = np.arange(len(Y), dtype=int)
         next_cell_id = len(cell_ids)
         cell_ids_history = [cell_ids.copy()]
+        if frame_callback is not None:
+            frame_callback(history[-1], self.vor_grid)
         
         total_steps = len(t_eval) - 1
         
@@ -145,6 +148,8 @@ class BiophysicsModel:
                 
             if self.vor_grid is not None:
                 cell_positions_history.append(self.vor_grid.cells.copy())
+            if frame_callback is not None:
+                frame_callback(history[-1], self.vor_grid)
                 
             if progress_callback is not None:
                 progress_callback(i, total_steps)

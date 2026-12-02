@@ -23,7 +23,7 @@ Cell movement strength 可掃描隨機移動、遠離、匯聚、排斥或頂點
 
 ## Response 定義
 
-所有空間統計使用該影格**全部存活細胞（含邊界細胞）**，沒有依面積加權。下表的 S 指所選物質，`mean_cells` 為空間平均。
+所有空間統計使用該影格**內圈存活細胞**。每個影格依當下的 Voronoi 拓撲排除無界或無多邊形區域的細胞，以及與它們共用 Voronoi 邊的直接鄰居。移動、分裂或凋亡可改變下個影格的內圈樣本。這個篩選用於統計，模型仍以完整格點模擬。下表的 S 指所選物質，`mean_cells` 為等權重空間平均。
 
 | Statistic | 單次試驗的數值 |
 | --- | --- |
@@ -38,13 +38,13 @@ Cell movement strength 可掃描隨機移動、遠離、匯聚、排斥或頂點
 
 Tail window 預設 25%，取最後 `ceil(影格數 × 比例)` 個影格。斜率、起始時間、頻率皆使用完整的空間平均時間序列。不同細胞反相振盪時，波形可能互相抵消。無法辨識的動態指標在 CSV 留空。演算法、門檻及七份模板的驗證結果見 [Agent CLI 說明](agent-cli.md)。
 
-每個像素的顏色為所有 replicate response 的平均；CSV 的 `pixel_std` 是跨 replicate 的母體標準差（`ddof=0`），不是標準誤。任何 replicate 出錯，該像素整體顯示灰色 NaN，不會默默只平均成功試驗。CSV 的 `error` 欄保留原因。非有限值、無存活細胞、未定義 CV 等皆視為失敗。
+每個像素的顏色為所有 replicate response 的平均；CSV 的 `pixel_std` 是跨 replicate 的母體標準差（`ddof=0`），不是標準誤。任何 replicate 出錯，該像素整體顯示灰色 NaN，不會默默只平均成功試驗。CSV 的 `error` 欄保留原因。非有限值、所需影格無內圈樣本、未定義 CV 等皆視為失敗。
 
 ## 重現與匯出
 
 相同 replicate 在每個像素使用同一組 NumPy seed：`(seed + replicate_index) % 2**32`（index 從 0 起算），用於比較參數效應。每次 run 都建立獨立的初始狀態與格點；完成／取消後還原 NumPy 全域亂數狀態。這可重現使用 `np.random` 的模型；自行建立的 `default_rng()` 或外部隨機來源需要模型另外管理。
 
-CSV 每列是一個 replicate，含 `x, y, replicate, seed, response, error, final_mean, rise_slope, onset_time, frequency, pixel_mean, pixel_std`。JSON 含兩軸、指標、T、原始 Params／ODE、實際起始細胞座標、移動／生命週期設定、覆寫值及模型警告。`config.json` 也保存 Experiments 控制項，重新開啟可恢復設定。掃描結果使用完成時的設定，不會因後續編輯控制項而改寫其座標或匯出內容。
+CSV 每列是一個 replicate，含 `x, y, replicate, seed, response, error, final_mean, rise_slope, onset_time, frequency, final_interior_cells, pixel_mean, pixel_std`。`final_interior_cells` 是最後一幀納入統計的細胞數。JSON 含兩軸、指標、T、原始 Params／ODE、實際起始細胞座標、空間取樣規則、移動／生命週期設定、覆寫值及模型警告。`config.json` 也保存 Experiments 控制項，重新開啟可恢復設定。掃描結果使用完成時的設定，不會因後續編輯控制項而改寫其座標或匯出內容。
 
 ## 數值解讀限制
 
@@ -54,4 +54,4 @@ Run 與 Experiments 使用相同的 explicit Euler 引擎。時間點為 `np.ara
 
 ## English quick reference
 
-Open **Experiments** immediately after Run. Choose two distinct model parameters, species initial concentrations or cell movement strengths. Set the spacing and response statistic, then run in the background. Each pixel uses a fresh simulation with the current grid, dynamics, ODE and Run duration. Final statistics include all living boundary and interior cells. The replicate CSV includes the final spatial mean, rise slope, onset time and oscillation frequency. Replicates use common NumPy seeds across pixels. Any failed replicate makes the pixel NaN (gray). Export provides editable PDF/SVG, clipboard PNG, replicate CSV and reproducibility settings JSON.
+Open **Experiments** immediately after Run. Choose two distinct model parameters, species initial concentrations or cell movement strengths. Set the spacing and response statistic, then run in the background. Each pixel uses a fresh simulation with the current grid, dynamics, ODE and Run duration. Spatial and dynamic statistics exclude unbounded or empty Voronoi regions and their direct neighbors in each frame. The replicate CSV includes the final interior cell count, final spatial mean, rise slope, onset time and oscillation frequency. Replicates use common NumPy seeds across pixels. Any failed replicate makes the pixel NaN (gray). Export provides editable PDF/SVG, clipboard PNG, replicate CSV and reproducibility settings JSON.

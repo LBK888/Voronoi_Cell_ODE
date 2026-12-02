@@ -21,7 +21,7 @@ class AutomationCliTests(unittest.TestCase):
             report = folder / 'report.json'
             model = folder / 'model.json'
             config = {
-                'grid_mode': 3, 'cell_positions': [[0, 0], [2, 0], [2, 2], [0, 2], [1, 1]],
+                'grid_mode': 3, 'cell_positions': [[x, y] for y in range(5) for x in range(5)],
                 'T': '0.25', 'params': 'dict(dT=0.1, a=1, init_Y=[0.0])',
                 'ode': 'def ode(Y, t, params, cell_positions):\n    return np.full_like(Y, params["a"])',
                 'experiments': {
@@ -52,7 +52,7 @@ class AutomationCliTests(unittest.TestCase):
             self.assertEqual(call('simulate', model, '--output', simulation)[0], 0)
             with (simulation / 'cells.csv').open(encoding='utf-8-sig', newline='') as handle:
                 rows = list(csv.DictReader(handle))
-            self.assertEqual(len(rows), 15)
+            self.assertEqual(len(rows), 75)
             self.assertAlmostEqual(float(rows[-1]['Y[0]']), 0.2)
             self.assertNotEqual(call('simulate', model, '--output', simulation)[0], 0)
 
@@ -63,3 +63,5 @@ class AutomationCliTests(unittest.TestCase):
             self.assertEqual(response['seed'], 8)
             self.assertEqual(response['failed_runs'], 0)
             self.assertTrue((experiment / 'heatmap.pdf').read_bytes().startswith(b'%PDF'))
+            with (experiment / 'heatmap.csv').open(encoding='utf-8-sig', newline='') as handle:
+                self.assertEqual([row['final_interior_cells'] for row in csv.DictReader(handle)], ['1'] * 4)
