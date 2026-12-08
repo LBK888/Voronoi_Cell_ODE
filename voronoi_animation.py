@@ -215,7 +215,8 @@ class VoronoiAnimator:
         else:
             # Same interior cells as the Experiments statistics.
             inner_indices = voronoi_interior_indices(vor)
-            if not inner_indices:
+            if not inner_indices or np.ptp(cells[inner_indices], axis=0).min() <= 0:
+                # Too few interior cells to span a viewport (tiny grids): show every cell.
                 inner_indices = list(range(len(cells)))
             xlim = [cells[inner_indices, 0].min(), cells[inner_indices, 0].max()]
             ylim = [cells[inner_indices, 1].min(), cells[inner_indices, 1].max()]

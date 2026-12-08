@@ -48,16 +48,22 @@ class InteriorCellTests(unittest.TestCase):
                         vertices = grid.vor.vertices[region]
                         self.assertTrue((vertices @ equations[:, :2].T + equations[:, 2] <= 1e-9).all())
 
-    def test_animation_viewport_uses_the_same_interior_cells(self):
-        grid = VoronoiGrid.from_cells(regular_grid())
-        animator = VoronoiAnimator(grid, [np.zeros((25, 1))], cell_positions_history=[grid.cells],
+    @staticmethod
+    def viewport(cells):
+        grid = VoronoiGrid.from_cells(cells)
+        animator = VoronoiAnimator(grid, [np.zeros((len(grid.cells), 1))], cell_positions_history=[grid.cells],
                                    dynamic_range=False)
         figure = Figure()
         FigureCanvasAgg(figure)
-        axis = figure.add_subplot(111)
-        animator._draw_frame(axis, 0, None, 'black', 1, 0.5, 0)
-        self.assertEqual(tuple(animator.xlim), (1.0, 3.0))
-        self.assertEqual(tuple(animator.ylim), (1.0, 3.0))
+        animator._draw_frame(figure.add_subplot(111), 0, None, 'black', 1, 0.5, 0)
+        return tuple(animator.xlim), tuple(animator.ylim)
+
+    def test_animation_viewport_uses_the_same_interior_cells(self):
+        self.assertEqual(self.viewport(regular_grid()), ((1.0, 3.0), (1.0, 3.0)))
+
+    def test_single_interior_cell_shows_the_whole_tissue(self):
+        cells = [[0., 0.], [2., 0.], [2., 2.], [0., 2.], [1., 1.]]
+        self.assertEqual(self.viewport(cells), ((0.0, 2.0), (0.0, 2.0)))
 
 
 if __name__ == '__main__':
