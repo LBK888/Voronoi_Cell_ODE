@@ -8,6 +8,8 @@ from scipy.spatial import voronoi_plot_2d, Voronoi
 import numpy as np
 import os
 
+from voronoi_grid import voronoi_interior_indices
+
 
 class ExportCancelled(Exception):
     """Raised when a background video export is cancelled."""
@@ -211,19 +213,8 @@ class VoronoiAnimator:
             ax.set_xlim(self.xlim[0], self.xlim[1])
             ax.set_ylim(self.ylim[0], self.ylim[1])
         else:
-            outer_set = set()
-            for i, region_index in enumerate(vor.point_region):
-                region = vor.regions[region_index]
-                if not region or any(v < 0 for v in region):
-                    outer_set.add(i)
-            neighbor_set = set()
-            for p1, p2 in vor.ridge_points:
-                if p1 in outer_set:
-                    neighbor_set.add(p2)
-                if p2 in outer_set:
-                    neighbor_set.add(p1)
-            all_indices = set(range(len(vor.points)))
-            inner_indices = list(all_indices - outer_set - neighbor_set)
+            # Same interior cells as the Experiments statistics.
+            inner_indices = voronoi_interior_indices(vor)
             if not inner_indices:
                 inner_indices = list(range(len(cells)))
             xlim = [cells[inner_indices, 0].min(), cells[inner_indices, 0].max()]

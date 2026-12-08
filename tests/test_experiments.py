@@ -68,13 +68,14 @@ class ExperimentTests(unittest.TestCase):
         simulation = replace(self.simulation, duration=1.,
                              ode_source='''
 def ode(Y, t, params, cells):
-    interior = (cells == 0).all(axis=1)
+    interior = (np.abs(cells) <= 1).all(axis=1)
     return np.where(interior[:, None], 2., 100.) * np.ones_like(Y)
 ''')
         result = ExperimentRunner(replace(self.request, simulation=simulation, metric='rise_slope')).run()
         np.testing.assert_allclose([r['final_mean'] for r in result.records], 1.8)
         np.testing.assert_allclose(result.values, 2.)
-        self.assertTrue(all(r['final_interior_cells'] == 1 for r in result.records))
+        # The 16 perimeter cells are boundary cells; the inner 3 x 3 block is sampled.
+        self.assertTrue(all(r['final_interior_cells'] == 9 for r in result.records))
 
     def test_sweep_samples_the_current_interior_after_movement(self):
         simulation = replace(self.simulation, ode_source='''
@@ -100,11 +101,12 @@ def mechanics(Y, t, params, cells):
     return {'divide': [12]} if t < .15 else {}
 ''')
         result = ExperimentRunner(replace(self.request, simulation=simulation)).run()
-        self.assertTrue(all(r['final_interior_cells'] == 2 for r in result.records))
+        self.assertTrue(all(r['final_interior_cells'] == 10 for r in result.records))
         self.assertTrue(np.isfinite(result.values).all())
 
     def test_sweep_reports_an_empty_interior(self):
-        cells = np.array([[0., 0.], [2., 0.], [2., 2.], [0., 2.], [1., 1.]])
+        # Four hull corners and an edge cell whose closed polygon reaches below the tissue.
+        cells = np.array([[0., 0.], [2., 0.], [2., 2.], [0., 2.], [1., .2]])
         simulation = replace(self.simulation, grid=VoronoiGrid.from_cells(cells))
         result = ExperimentRunner(replace(self.request, simulation=simulation)).run()
         self.assertTrue(np.isnan(result.values).all())

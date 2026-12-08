@@ -2,7 +2,38 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.spatial import Voronoi, QhullError
+from scipy.spatial import ConvexHull, Voronoi, QhullError
+
+
+def voronoi_boundary_indices(vor):
+    """Cells on the tissue boundary of a Voronoi tessellation.
+
+    A cell is on the boundary when its region is open or empty, or when a
+    vertex of its closed region lies outside the convex hull of the cell
+    centres. The second case covers edge cells that are not hull points: their
+    closed polygons extend outside the tissue, so their area and contacts are
+    not set by neighbouring cells. Concave tissue outlines are not detected.
+    """
+    points = np.asarray(vor.points, dtype=float)
+    try:
+        equations = ConvexHull(points).equations
+    except QhullError:
+        return set(range(len(points)))
+    tolerance = 1e-9 * max(1.0, float(np.ptp(points)))
+    vertices = np.asarray(vor.vertices, dtype=float).reshape(-1, 2)
+    outside = np.any(vertices @ equations[:, :2].T + equations[:, 2] > tolerance, axis=1)
+    boundary = set()
+    for index, region_index in enumerate(vor.point_region):
+        region = vor.regions[region_index]
+        if not region or any(vertex < 0 for vertex in region) or outside[region].any():
+            boundary.add(index)
+    return boundary
+
+
+def voronoi_interior_indices(vor):
+    """Indices of all cells that are not on the tissue boundary, in ascending order."""
+    boundary = voronoi_boundary_indices(vor)
+    return [index for index in range(len(vor.points)) if index not in boundary]
 
 
 @dataclass(frozen=True)
@@ -295,26 +326,18 @@ class VoronoiGrid:
             new_cells[index] += force
         return new_cells
 
+    def get_boundary_cell_indices(self):
+        """回傳組織邊界細胞的 index（見 ``voronoi_boundary_indices``）。"""
+        return voronoi_boundary_indices(self.vor)
+
     def get_inner_cell_indices(self):
         """
-        回傳內圈細胞的 index。
-        1. 先排除 region 中帶有 -1 的細胞（外圈）
-        2. 再排除與外圈細胞相鄰的細胞（利用 ridge_points）
+        回傳內圈細胞的 index，即所有非邊界細胞（由小到大）。
+        邊界細胞：Voronoi 區域開放或為空，或封閉多邊形有頂點落在細胞中心凸包之外。
+        Experiments 統計、分裂／凋亡選擇與動畫取景都使用這一組細胞。
+        細胞移動中固定不動的外圈（``_outer_cell_indices``）另有定義，不受影響。
         """
-        vor = self.vor
-        # 1. 找出所有外圈細胞（region 含 -1）
-        outer_set = self._outer_cell_indices()
-        # 2. 找出所有與外圈細胞相鄰的細胞
-        neighbor_set = set()
-        for p1, p2 in vor.ridge_points:
-            if p1 in outer_set:
-                neighbor_set.add(p2)
-            if p2 in outer_set:
-                neighbor_set.add(p1)
-        # 3. 內圈細胞 = 全部細胞 - 外圈 - 鄰居
-        all_indices = set(range(len(vor.points)))
-        inner_indices = list(all_indices - outer_set - neighbor_set)
-        return inner_indices
+        return voronoi_interior_indices(self.vor)
 
     def cell_proliferation(self, n=1, mode='area', concentrations=None, target_indices=None,
                            daughter_separation=0.75):

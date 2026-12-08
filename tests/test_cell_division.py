@@ -37,13 +37,31 @@ class CellDivisionTests(unittest.TestCase):
         self.assertGreater(float(distances.min()), 0.3)
 
     def test_repeated_events_with_movement_avoid_coincident_seeds(self):
+        # Only cells the event created or moved are checked: convergent extension alone can
+        # bring two untouched cells within 0.01 of each other in long runs.
         plan = MovementPlan(random_strength=0.02, convergent_strength=0.04, repulsion_strength=0.06)
         for frame in range(1, 201):
             if frame % 20 == 0:
+                before = self.grid.copy_cells()
+                new = self.grid.cell_proliferation(n=2, mode='area')
+                changed = self._moved(before) + list(new)
+                d = np.linalg.norm(self.grid.cells[changed, None] - self.grid.cells[None], axis=2)
+                d[np.arange(len(changed)), changed] = np.inf
+                self.assertGreater(float(d.min()), 0.1, f'near-coincident seeds at frame {frame}')
+            self.grid.apply_movement(plan)
+
+    def test_area_mode_never_divides_a_tissue_boundary_cell(self):
+        # Edge cells that are not hull points have closed polygons reaching far outside the
+        # tissue; their area is not a cell size and must not make them the largest cell.
+        plan = MovementPlan(random_strength=0.02, convergent_strength=0.04, repulsion_strength=0.06)
+        for frame in range(1, 201):
+            if frame % 20 == 0:
+                boundary = self.grid.get_boundary_cell_indices()
+                before = self.grid.copy_cells()
                 self.grid.cell_proliferation(n=2, mode='area')
-                d = np.linalg.norm(self.grid.cells[:, None] - self.grid.cells[None], axis=2)
-                d += np.eye(len(d)) * 10
-                self.assertGreater(float(d.min()), 0.05, f'near-coincident seeds at frame {frame}')
+                mothers = self._moved(before)
+                self.assertEqual(len(mothers), 2)
+                self.assertFalse(boundary.intersection(mothers), f'boundary mother at frame {frame}')
             self.grid.apply_movement(plan)
 
     def test_daughters_inherit_state_and_custom_separation(self):

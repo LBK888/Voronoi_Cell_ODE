@@ -96,8 +96,8 @@ class ExperimentResult:
             'cell_dist': request.simulation.grid.cell_dist,
             'warnings': self.warnings,
             'time_sampling': 'np.arange(0, T, dT); final frame is before T',
-            'spatial_sampling': 'Each frame excludes unbounded or empty Voronoi regions and '
-                                'their direct Voronoi neighbors.',
+            'spatial_sampling': 'Each frame excludes boundary cells: open or empty Voronoi regions, '
+                                'and closed regions with a vertex outside the convex hull of the cell centres.',
             'dynamics_signal': 'Spatial mean of observable across interior cells at each frame. '
                                'Blank dynamic metrics indicate unresolved events.',
             'aggregation': 'All replicates must succeed; otherwise the pixel is NaN. std uses ddof=0.',

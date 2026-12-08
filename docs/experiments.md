@@ -23,7 +23,7 @@ Cell movement strength 可掃描隨機移動、遠離、匯聚、排斥或頂點
 
 ## Response 定義
 
-所有空間統計使用該影格**內圈存活細胞**。每個影格依當下的 Voronoi 拓撲排除無界或無多邊形區域的細胞，以及與它們共用 Voronoi 邊的直接鄰居。移動、分裂或凋亡可改變下個影格的內圈樣本。這個篩選用於統計，模型仍以完整格點模擬。下表的 S 指所選物質，`mean_cells` 為等權重空間平均。
+所有空間統計使用該影格**內圈存活細胞**。每個影格依當下的 Voronoi 拓撲排除組織邊界細胞：區域無界或無多邊形的細胞，以及封閉多邊形有頂點落在細胞中心凸包之外的細胞（邊緣上不在凸包的細胞，多邊形會延伸到組織外）。動畫取景與 area／random 模式的分裂、凋亡也只用這組內圈細胞。凹形組織輪廓無法偵測。移動、分裂或凋亡可改變下個影格的內圈樣本。這個篩選用於統計，模型仍以完整格點模擬。下表的 S 指所選物質，`mean_cells` 為等權重空間平均。
 
 | Statistic | 單次試驗的數值 |
 | --- | --- |
@@ -54,4 +54,4 @@ Run 與 Experiments 使用相同的 explicit Euler 引擎。時間點為 `np.ara
 
 ## English quick reference
 
-Open **Experiments** immediately after Run. Choose two distinct model parameters, species initial concentrations or cell movement strengths. Set the spacing and response statistic, then run in the background. Each pixel uses a fresh simulation with the current grid, dynamics, ODE and Run duration. Spatial and dynamic statistics exclude unbounded or empty Voronoi regions and their direct neighbors in each frame. The replicate CSV includes the final interior cell count, final spatial mean, rise slope, onset time and oscillation frequency. Replicates use common NumPy seeds across pixels. Any failed replicate makes the pixel NaN (gray). Export provides editable PDF/SVG, clipboard PNG, replicate CSV and reproducibility settings JSON.
+Open **Experiments** immediately after Run. Choose two distinct model parameters, species initial concentrations or cell movement strengths. Set the spacing and response statistic, then run in the background. Each pixel uses a fresh simulation with the current grid, dynamics, ODE and Run duration. Spatial and dynamic statistics exclude boundary cells in each frame: open or empty Voronoi regions, and closed regions with a vertex outside the convex hull of the cell centres. The animation viewport and area/random division and apoptosis use the same interior cells. The replicate CSV includes the final interior cell count, final spatial mean, rise slope, onset time and oscillation frequency. Replicates use common NumPy seeds across pixels. Any failed replicate makes the pixel NaN (gray). Export provides editable PDF/SVG, clipboard PNG, replicate CSV and reproducibility settings JSON.

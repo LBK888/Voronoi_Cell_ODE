@@ -64,4 +64,5 @@ class AutomationCliTests(unittest.TestCase):
             self.assertEqual(response['failed_runs'], 0)
             self.assertTrue((experiment / 'heatmap.pdf').read_bytes().startswith(b'%PDF'))
             with (experiment / 'heatmap.csv').open(encoding='utf-8-sig', newline='') as handle:
-                self.assertEqual([row['final_interior_cells'] for row in csv.DictReader(handle)], ['1'] * 4)
+                # The 5 x 5 grid's 16 perimeter cells are boundary cells; the inner 3 x 3 block is sampled.
+                self.assertEqual([row['final_interior_cells'] for row in csv.DictReader(handle)], ['9'] * 4)
