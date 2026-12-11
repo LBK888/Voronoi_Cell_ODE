@@ -117,7 +117,7 @@ If FFMPEG is not installed or not in your PATH, matplotlib will not be able to s
   - Apoptosis (checkbox, not yet interactive in preview)
 - Movement limits (below the movement rules):
   - **Repulsion range**: neighbours closer than this distance push each other apart (default 1.5 cell distances, as in earlier releases). A range at or below the starting cell distance stops the sheet from spreading.
-  - **CE minimum spacing**: when above 0, convergent extension stops each cell at the midline and does not move two cells closer than this distance (default 0, the earlier rule, under which cells can crowd to almost the same point).
+  - **CE minimum spacing**: when above 0, convergent extension stops each cell at the midline, and its own steps do not bring two cells closer than this distance (default 0, the earlier rule, under which cells can crowd to almost the same point). Random movement and repulsion can still bring cells close.
   - **Confine cells to the starting bounding box**: cells that move out of the starting layout's bounding box, widened by half a cell distance, are reflected back inside.
   - These limits apply to simulations and to the Experiments tab; **Apply Movement** in the preview still uses the earlier rules.
 
