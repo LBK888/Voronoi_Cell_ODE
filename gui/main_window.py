@@ -35,6 +35,7 @@ from gui.input_wheel_guard import disable_wheel_value_changes
 from gui.app_paths import data_path, resource_path, configure_ffmpeg
 from gui.model_files import model_grid, model_request, normalize_model, read_model, template_files, user_templates, write_json
 from automation_cli import cli_enabled, set_cli_enabled
+from gui.ui_theme import configure_light_theme
 
 CONFIG_PATH = str(data_path('config.json'))
 CONFIG_EXAMPLE_PATH = str(resource_path('config_example.json'))
@@ -42,6 +43,7 @@ CONFIG_EXAMPLE_PATH = str(resource_path('config_example.json'))
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        configure_light_theme(QApplication.instance())
         disable_wheel_value_changes()
         configure_ffmpeg()
         self.logger = setup_logger()

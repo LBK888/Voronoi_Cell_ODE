@@ -23,8 +23,26 @@ def smoke_test(app, window, output, model):
     from voronoi_animation import VoronoiAnimator
     from voronoi_grid import VoronoiGrid
 
+    from PyQt6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
+    from PyQt6.QtGui import QDragEnterEvent, QDropEvent, QPalette
+
+    assert app.palette().color(QPalette.ColorRole.WindowText).name() == '#374151'
+    assert window.cell_dist_edit.palette().color(QPalette.ColorRole.Base).lightnessF() > .9
     config = read_model(model)
-    assert window.open_model(model)
+    # Exercise the real application event filter in the frozen executable too.
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(model.resolve()))])
+    for target in (window.params_edit, window.ode_edit.viewport(), window.preview_canvas):
+        window.T_edit.setText('99')
+        enter = QDragEnterEvent(QPoint(1, 1), Qt.DropAction.CopyAction, mime,
+                               Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        drop = QDropEvent(QPointF(1, 1), Qt.DropAction.CopyAction, mime,
+                          Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        app.sendEvent(target, enter)
+        app.sendEvent(target, drop)
+        assert enter.isAccepted() and drop.isAccepted()
+        assert window.T_edit.text() == config['T']
+        assert window.ode_edit.toPlainText() == config['ode']
     window.grid_shape_x.setValue(5)
     window.grid_shape_y.setValue(5)
     window.T_edit.setText('0.2')
@@ -84,7 +102,7 @@ def smoke_test(app, window, output, model):
         'templates': [str(path) for path in template_files()],
         'saved_template': str(saved),
         'ffmpeg': FFMpegWriter.bin_path(),
-        'checks': ['Qt UI', 'Numba spatial helper', 'ODE', 'PDF', 'clipboard',
+        'checks': ['Qt UI', 'system dark palette', 'JSON drop', 'Numba spatial helper', 'ODE', 'PDF', 'clipboard',
                    'MP4', 'Experiments', 'CSV', 'Excel', 'HDF5', 'code editor', 'node editor'],
     }
     (output / 'smoke-report.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
@@ -112,10 +130,25 @@ def main():
         from PyQt6.QtWidgets import QApplication
         from gui.main_window import MainWindow
         app = QApplication(sys.argv[:1])
+        if args.smoke_test:
+            from PyQt6.QtGui import QColor, QPalette
+            dark = QPalette()
+            for role in (QPalette.ColorRole.Window, QPalette.ColorRole.Base, QPalette.ColorRole.Button):
+                dark.setColor(role, QColor('#202020'))
+            for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText):
+                dark.setColor(role, QColor('#eeeeee'))
+            app.setPalette(dark)
         window = MainWindow()
         if args.smoke_test:
             smoke_test(app, window, args.smoke_test, args.smoke_model)
             window.close()
+            # Release native widgets and clipboard ownership while Qt is still
+            # alive, rather than during Python's unpredictable shutdown order.
+            from PyQt6.QtCore import QCoreApplication, QEvent
+            app.clipboard().clear()
+            window.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            app.processEvents()
             return 0
         window.show()
         return app.exec()

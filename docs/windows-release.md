@@ -16,9 +16,9 @@ Enable automation under **Agent → Enable Agent CLI**, then open **Connection I
 
 ## This release
 
-v2026.12.08 excludes every tissue boundary cell from Experiments statistics, the animation viewport and area/random division and apoptosis. A boundary cell has an open or empty Voronoi region, or a closed region with a vertex outside the convex hull of the cell centres. Earlier releases missed edge cells with long closed polygons, so area-mode division often picked them and could place daughters outside the tissue.
+v2026.12.12 includes PR #2: corrected Euler evaluation times and honeycomb scaling, a regular hexagonal grid, and optional movement limits. It also keeps the light main window readable when Windows uses dark mode. The code editors retain their dark backgrounds. Frozen smoke tests verify JSON drops into the parameters, ODE editor and preview, plus startup with a dark system palette. See the [full release notes](releases/v2026.12.12.md) for model compatibility details.
 
-v2026.12.08 的 Experiments 統計、動畫取景，以及 area／random 分裂與凋亡，都排除組織邊界細胞。邊界細胞是 Voronoi 區域開放或為空的細胞，或封閉多邊形有頂點落在細胞中心凸包外的細胞。舊版漏掉了多邊形很長的邊緣細胞，area 模式常挑到它們分裂，子細胞可能被放到組織外。
+v2026.12.12 整合 PR #2 的 Euler 時間點、蜂巢間距修正、六角規則列與移動限制，並修正 Windows 深色模式下主視窗明暗配色混用的可讀性問題。程式碼編輯區保留深色背景。打包後測試直接驗證 JSON 拖曳開啟及深色系統配色下的啟動。模型相容性詳見[完整更新紀錄](releases/v2026.12.12.md)。
 
 The application executes user-authored Python model code. Use trusted models on your own computer, as described in the main project README.
 
@@ -29,7 +29,7 @@ Use the runtime checkout on Windows with 64-bit Python 3.12:
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r packaging\requirements-windows.txt -c packaging\constraints-windows.txt
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe packaging\build_windows.py --version 2026.12.08
+.\.venv\Scripts\python.exe packaging\build_windows.py --version 2026.12.12
 ```
 
 Build outputs stay in `build/` and `dist/`. The packaged smoke test checks the GUI, external templates, model execution, exports, editors and headless CLI jobs. `SHA256SUMS.txt` identifies the EXE and ZIP files. `third_party/` in the Windows ZIP contains dependency licenses, build package versions and FFmpeg source/build links.
