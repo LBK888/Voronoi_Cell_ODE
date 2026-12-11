@@ -15,6 +15,7 @@ def get_default_params():
     sigma_diff_sD4=4.0,
     LI_off_Dgr=1.0,
     Dgr_Noise=0.01,
+    noise_ref_dT=1/20.0,
     sigma = None,
     dT=1/20.0,
     n_var=4,  

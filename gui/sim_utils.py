@@ -57,22 +57,23 @@ def sD_ode(Y, t, params, cell_positions):
     neighbors = get_voronoi_neighbors_wo_outer(cell_positions)
     sigma_diff_sD3 = p.get('sigma_diff_sD3', 2.0)
     sigma_diff_sD4 = p.get('sigma_diff_sD4', 2.0)
+    # With noise_ref_dT the noise variance per unit time does not depend on dT.
+    noise_scale = np.sqrt(p['noise_ref_dT'] / p['dT']) if p.get('noise_ref_dT') else 1.0
     for i in range(Y.shape[0]):
         neibs = neighbors[i]
+        # A cell without a finite contact receives no membrane Delta input.
+        contact_input = 0.0
         if neibs:
             weights = np.array(list(neibs.values()))
             dvals = np.array([D[j] for j in neibs.keys()])
-            sD3_weighted = diffusion_weighted_mean(sD3, cell_positions, i, sigma_diff_sD3)
-            sD4_weighted = diffusion_weighted_mean(sD4, cell_positions, i, sigma_diff_sD4)
-            avgD = (
-                np.sum(dvals * weights) / np.sum(weights)
-                - p['Ktv3_inhib'] * sD3_weighted
-                - p['Ktv4_inhib'] * sD4_weighted
-            )
-        else:
-            dY[i,:] = 0
-            continue
-        dD = p['nu']*(1-p['sDtv3_ratio']-p['sDtv4_ratio'])*( p['betaD']/(1 + R[i]**p['h'])) - (1 + p['Dgr_Noise']*(np.random.randn()-0.5))*D[i]
+            contact_input = np.sum(dvals * weights) / np.sum(weights)
+        sD3_weighted = diffusion_weighted_mean(sD3, cell_positions, i, sigma_diff_sD3)
+        sD4_weighted = diffusion_weighted_mean(sD4, cell_positions, i, sigma_diff_sD4)
+        # Soluble Delta subtracts from the input, which cannot fall below zero.
+        avgD = max(0.0, contact_input
+                   - p['Ktv3_inhib'] * sD3_weighted
+                   - p['Ktv4_inhib'] * sD4_weighted)
+        dD = p['nu']*(1-p['sDtv3_ratio']-p['sDtv4_ratio'])*( p['betaD']/(1 + R[i]**p['h'])) - (1 + p['Dgr_Noise']*(np.random.randn()*noise_scale-0.5))*D[i]
         dR = (p['betaR']*(avgD**p['m']))/(1 + avgD**p['m']) - R[i]
         dsD3 = p['nu']*p['sDtv3_ratio']*(p['betaD']/(1 + R[i]**p['h'])) - p['Ktv3_Dgr']*sD3[i]
         dsD4 = p['nu']*p['sDtv4_ratio']*(p['betaD']/(1 + R[i]**p['h'])) - p['Ktv4_Dgr']*sD4[i]

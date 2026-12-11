@@ -81,7 +81,7 @@ def ode(Y, t, params, cells):
         simulation = replace(self.simulation, ode_source='''
 def ode(Y, t, params, cells):
     rate = np.where((cells == 0).all(axis=1), 2., 100.)
-    return rate[:, None] * np.ones_like(Y) if t < .15 else np.zeros_like(Y)
+    return rate[:, None] * np.ones_like(Y) if t < .05 else np.zeros_like(Y)  # first step only
 
 def mechanics(Y, t, params, cells):
     if t < .15:

@@ -38,13 +38,38 @@ def voronoi_interior_indices(vor):
 
 @dataclass(frozen=True)
 class MovementPlan:
-    """Cell movement settings consumed by VoronoiGrid."""
+    """Cell movement settings consumed by VoronoiGrid.
+
+    The strengths switch each rule on. The remaining fields change how a rule
+    acts; their defaults reproduce the rules of v2026.12.08 and earlier.
+
+    repulsion_range: neighbours closer than this distance repel each other.
+    convergent_min_spacing: when positive, the convergent-extension step never
+        moves a cell past the horizontal midline and never brings two cells
+        closer than this distance (pairs that are already closer may only
+        separate). Zero keeps the original constant-step rule.
+    confine: keep every cell inside the bounding box of the starting layout,
+        widened by ``confine_margin`` cell distances; cells that leave it are
+        reflected back.
+    """
 
     random_strength: float = 0.0
     away_strength: float = 0.0
     convergent_strength: float = 0.0
     repulsion_strength: float = 0.0
     vertex_strength: float = 0.0
+    repulsion_range: float = 1.5
+    convergent_min_spacing: float = 0.0
+    confine: bool = False
+    confine_margin: float = 0.5
+
+    def __post_init__(self):
+        if not np.isfinite(self.repulsion_range) or self.repulsion_range <= 0:
+            raise ValueError('repulsion_range must be finite and positive')
+        if not np.isfinite(self.convergent_min_spacing) or self.convergent_min_spacing < 0:
+            raise ValueError('convergent_min_spacing must be finite and not negative')
+        if not np.isfinite(self.confine_margin) or self.confine_margin < 0:
+            raise ValueError('confine_margin must be finite and not negative')
 
 class VoronoiGrid:
     def __init__(self, grid_shape=(2,1), cell_dist=1.0, pos_rand=0.0, mode='honeycomb', custom_cells=None, import_path=None):
@@ -52,7 +77,11 @@ class VoronoiGrid:
         grid_shape: (x, y) 格狀排列
         cell_dist: 細胞間距
         pos_rand: 位置隨機擾動幅度
-        mode: 'honeycomb', 'random', 'regular', 'custom', 'import'
+        mode: 'honeycomb', 'hexagonal', 'random', 'regular', 'custom', 'import'
+            'honeycomb' offsets every other row by half a spacing and keeps rows
+            one spacing apart (the layout of all earlier releases);
+            'hexagonal' places rows sqrt(3)/2 spacings apart, so that every
+            cell is one spacing from its six neighbours.
         custom_cells: np.ndarray, 若 mode='custom' 則用此
         import_path: str, 若 mode='import' 則從檔案讀取
         """
@@ -62,6 +91,7 @@ class VoronoiGrid:
         self.mode = mode
         self.custom_cells = custom_cells
         self.import_path = import_path
+        self._confinement_box = None
         self._safe_update_voronoi(self._init_cells())
 
     @classmethod
@@ -122,16 +152,20 @@ class VoronoiGrid:
     def _init_cells(self):
         import os
         import numpy as np
-        if self.mode == 'honeycomb':
+        if self.mode in ('honeycomb', 'hexagonal'):
+            # Lattice and jitter both scale with cell_dist. At cell_dist = 1 the
+            # honeycomb coordinates and random draws equal those of earlier
+            # releases, which scaled only the jitter.
+            row_spacing = 1.0 if self.mode == 'honeycomb' else np.sqrt(3) / 2
             cells = []
             for x in range(self.grid_shape[0]):
                 for y in range(self.grid_shape[1]):
-                    if y % 2 == 0:
-                        px = x + (1 + (np.random.random_sample() - 0.5) * self.pos_rand) * self.cell_dist
-                        py = y + (1 + (np.random.random_sample() - 0.5) * self.pos_rand) * self.cell_dist
-                    else:
-                        px = x + (1 + (np.random.random_sample() - 0.5) * self.pos_rand) * self.cell_dist + 0.5 * self.cell_dist
-                        py = y + (1 + (np.random.random_sample() - 0.5) * self.pos_rand) * self.cell_dist
+                    jitter_x = 1 + (np.random.random_sample() - 0.5) * self.pos_rand
+                    jitter_y = 1 + (np.random.random_sample() - 0.5) * self.pos_rand
+                    px = (x + jitter_x) * self.cell_dist
+                    if y % 2:
+                        px += 0.5 * self.cell_dist
+                    py = (y * row_spacing + jitter_y) * self.cell_dist
                     cells.append([px, py])
             return np.array(cells)
         elif self.mode == 'random':
@@ -230,16 +264,35 @@ class VoronoiGrid:
         """Apply a complete movement plan while keeping topology updates local."""
         if not isinstance(plan, MovementPlan):
             raise TypeError('plan must be a MovementPlan')
+        if plan.confine and self._confinement_box is None:
+            self.set_confinement_box(plan.confine_margin)
         if plan.random_strength:
             self.move_cells(random_strength=plan.random_strength)
         if plan.away_strength:
             self.move_cells(lambda cells: self._move_away(cells, plan.away_strength))
         if plan.convergent_strength:
-            self._safe_update_voronoi(self._convergent_extension(plan.convergent_strength))
+            self._safe_update_voronoi(self._convergent_extension(
+                plan.convergent_strength, min_spacing=plan.convergent_min_spacing))
         if plan.repulsion_strength:
-            self._safe_update_voronoi(self._repel_neighbors(plan.repulsion_strength))
+            self._safe_update_voronoi(self._repel_neighbors(
+                plan.repulsion_strength, min_dist=plan.repulsion_range))
         if plan.vertex_strength:
             self._safe_update_voronoi(self._vertex_movement(plan.vertex_strength))
+        if plan.confine:
+            self._safe_update_voronoi(self._confine(self.copy_cells()))
+
+    def set_confinement_box(self, margin=0.5):
+        """Fix the confinement box to the current layout's bounding box, widened by
+        ``margin`` cell distances on every side."""
+        pad = margin * self.cell_dist
+        self._confinement_box = (self.cells.min(axis=0) - pad, self.cells.max(axis=0) + pad)
+
+    def _confine(self, cells):
+        """Reflect coordinates that left the confinement box back inside it."""
+        low, high = self._confinement_box
+        cells = np.where(cells < low, 2 * low - cells, cells)
+        cells = np.where(cells > high, 2 * high - cells, cells)
+        return np.clip(cells, low, high)
 
     def _outer_cell_indices(self):
         outer = set()
@@ -263,7 +316,7 @@ class VoronoiGrid:
             neighbors[p2].add(p1)
         return neighbors
 
-    def _convergent_extension(self, strength, max_force=1.0):
+    def _convergent_extension(self, strength, max_force=1.0, min_spacing=0.0):
         cells = self.copy_cells()
         outer = self._outer_cell_indices()
         center_x, center_y = np.mean(cells, axis=0)
@@ -271,14 +324,46 @@ class VoronoiGrid:
         for index in range(len(cells)):
             if index in outer:
                 continue
+            dy = center_y - cells[index, 1]
+            step_y = strength if min_spacing <= 0 else min(strength, abs(dy))
             force = np.array([
                 np.sign(cells[index, 0] - center_x) * strength / 4,
-                np.sign(center_y - cells[index, 1]) * strength,
+                np.sign(dy) * step_y,
             ])
             norm = np.linalg.norm(force)
             if norm > max_force:
                 force = force / norm * max_force
             new_cells[index] += force
+        if min_spacing > 0:
+            new_cells = self._keep_spacing(cells, new_cells, min_spacing)
+        return new_cells
+
+    @staticmethod
+    def _keep_spacing(cells, new_cells, min_spacing):
+        """Undo the steps that bring two cells closer than ``min_spacing``.
+
+        A pair that ends closer than ``min_spacing`` and closer than it started
+        has the step of each moved member undone. Undoing a step can create a
+        new such pair, so the check repeats until none is left; it ends because
+        every pass undoes at least one more step.
+        """
+        from scipy.spatial import cKDTree
+
+        new_cells = new_cells.copy()
+        moved = np.any(new_cells != cells, axis=1)
+        while moved.any():
+            undo = np.zeros(len(cells), dtype=bool)
+            for i, j in cKDTree(new_cells).query_pairs(min_spacing, output_type='ndarray'):
+                if not (moved[i] or moved[j]):
+                    continue
+                if (np.linalg.norm(new_cells[i] - new_cells[j])
+                        < np.linalg.norm(cells[i] - cells[j])):
+                    undo[i] |= moved[i]
+                    undo[j] |= moved[j]
+            if not undo.any():
+                break
+            new_cells[undo] = cells[undo]
+            moved &= ~undo
         return new_cells
 
     def _repel_neighbors(self, strength, min_dist=1.5, max_force=1.0):
