@@ -32,7 +32,7 @@ def ode(Y, t, params, cell_positions):
   - Represents the current concentration of variables for all `N` cells.
   - `Y[:, 0]` is the 1st variable, `Y[:, 1]` is the 2nd variable, etc.
 - **`t`**: `float`
-  - The current simulation time.
+  - The simulation time at the start of the step. The first call receives `t = 0`, and the state `Y` belongs to the same time (forward Euler). Releases up to v2026.12.08 passed the time at the end of the step.
 - **`params`**: `dict`
   - The parameter dictionary defined in the `params` editor. Contains your constants, diffusion rates, etc.
 - **`cell_positions`**: `numpy.ndarray` of shape `(N, 2)`

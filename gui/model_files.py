@@ -11,7 +11,7 @@ import tempfile
 from gui.app_paths import data_path, resource_path
 
 
-GRID_MODES = ('honeycomb', 'random', 'regular', 'import')
+GRID_MODES = ('honeycomb', 'random', 'regular', 'import', 'hexagonal')
 LIFECYCLE_MODES = ('area', 'random')
 MOVEMENT_OPTIONS = (
     ('random', 'random_strength', '0.05'),
@@ -19,6 +19,12 @@ MOVEMENT_OPTIONS = (
     ('ce', 'convergent_strength', '0.02'),
     ('repulsion', 'repulsion_strength', '0.08'),
     ('vertex_model', 'vertex_strength', '0.05'),
+)
+# Settings that change how a movement rule acts: config key, MovementPlan field,
+# default. The defaults reproduce the rules of v2026.12.08 and earlier.
+MOVEMENT_LIMITS = (
+    ('move_repulsion_range', 'repulsion_range', '1.5'),
+    ('move_ce_min_spacing', 'convergent_min_spacing', '0.0'),
 )
 
 
@@ -83,7 +89,7 @@ def normalize_model(config):
 
     integer_fields = {
         'grid_shape_x': (20, 1, 200), 'grid_shape_y': (20, 1, 200),
-        'grid_mode': (0, 0, 3),
+        'grid_mode': (0, 0, len(GRID_MODES) - 1),
         'move_division_n': (1, 1, 10), 'move_apoptosis_n': (1, 1, 10),
         'move_division_method': (0, 0, 1), 'move_apoptosis_method': (0, 0, 1),
     }
@@ -93,7 +99,7 @@ def normalize_model(config):
             raise ValueError(f'{key} must be an integer from {low} to {high}.')
         config[key] = value
 
-    for name in ('division', 'apoptosis', *(option[0] for option in MOVEMENT_OPTIONS)):
+    for name in ('division', 'apoptosis', 'confine', *(option[0] for option in MOVEMENT_OPTIONS)):
         key = f'move_{name}'
         value = config.get(key, False)
         if type(value) is not bool:
@@ -102,6 +108,7 @@ def normalize_model(config):
 
     numeric_fields = {'cell_dist': '1.0', 'pos_rand': '0.25', 'T': '30.0'}
     numeric_fields.update({f'move_{name}_strength': default for name, _, default in MOVEMENT_OPTIONS})
+    numeric_fields.update({key: default for key, _, default in MOVEMENT_LIMITS})
     for key, default in numeric_fields.items():
         value = config.get(key, default)
         try:
@@ -110,8 +117,10 @@ def normalize_model(config):
             raise ValueError(f'{key} must be a finite number.') from None
         if isinstance(value, bool) or not math.isfinite(number):
             raise ValueError(f'{key} must be a finite number.')
-        if key in ('cell_dist', 'T') and number <= 0:
+        if key in ('cell_dist', 'T', 'move_repulsion_range') and number <= 0:
             raise ValueError(f'{key} must be greater than zero.')
+        if key == 'move_ce_min_spacing' and number < 0:
+            raise ValueError(f'{key} must not be negative.')
         config[key] = str(value)
     for key in ('replicate', 'repeats'):
         config[key] = str(config.get(key, '5'))
@@ -144,10 +153,12 @@ def model_request(config, grid):
     from gui.simulation_session import CellLifecyclePlan, SimulationRequest
     from voronoi_grid import MovementPlan
 
-    movement = MovementPlan(**{
-        field: float(config[f'move_{name}_strength']) if config[f'move_{name}'] else 0.0
-        for name, field, _ in MOVEMENT_OPTIONS
-    })
+    movement = MovementPlan(
+        **{field: float(config[f'move_{name}_strength']) if config[f'move_{name}'] else 0.0
+           for name, field, _ in MOVEMENT_OPTIONS},
+        **{field: float(config.get(key, default)) for key, field, default in MOVEMENT_LIMITS},
+        confine=bool(config.get('move_confine', False)),
+    )
     lifecycle = CellLifecyclePlan(
         division_count=config['move_division_n'] if config['move_division'] else 0,
         division_mode=LIFECYCLE_MODES[config['move_division_method']],

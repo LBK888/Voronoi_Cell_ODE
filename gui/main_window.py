@@ -121,8 +121,15 @@ class MainWindow(QMainWindow):
             "Honeycomb",
             "Random",
             "Regular Grid",
-            "User define by import"
+            "User define by import",
+            "Hexagonal (regular rows)"
         ])
+        self.grid_mode_combo.setItemData(
+            0, "Rows one cell distance apart, every other row offset by half (earlier releases)",
+            Qt.ItemDataRole.ToolTipRole)
+        self.grid_mode_combo.setItemData(
+            4, "Rows sqrt(3)/2 cell distances apart: each cell is one cell distance from six neighbours",
+            Qt.ItemDataRole.ToolTipRole)
         grid_mode_layout.addWidget(self.grid_mode_combo)
         grid_mode_box.setLayout(grid_mode_layout)
         grid_tab_layout.addWidget(grid_mode_box)
@@ -212,6 +219,23 @@ class MainWindow(QMainWindow):
         move_apoptosis_row.addWidget(self.move_apoptosis_n)
         move_apoptosis_row.addWidget(self.move_apoptosis_method)
         move_mode_layout.addLayout(move_apoptosis_row)
+        # Settings that change how a rule acts; the defaults keep the earlier rules.
+        self.move_repulsion_range = QLineEdit("1.5")
+        self.move_repulsion_range.setToolTip(
+            "Neighbours closer than this distance repel each other (earlier releases: 1.5)")
+        self.move_ce_min_spacing = QLineEdit("0.0")
+        self.move_ce_min_spacing.setToolTip(
+            "When positive, convergent extension stops at the midline and never brings two "
+            "cells closer than this distance. 0 keeps the constant-step rule.")
+        self.move_confine = QCheckBox("Confine cells to the starting bounding box")
+        self.move_confine.setToolTip(
+            "Cells that leave the starting bounding box, widened by half a cell distance, "
+            "are reflected back inside")
+        movement_limit_form = QFormLayout()
+        movement_limit_form.addRow("Repulsion range:", self.move_repulsion_range)
+        movement_limit_form.addRow("CE minimum spacing:", self.move_ce_min_spacing)
+        move_mode_layout.addLayout(movement_limit_form)
+        move_mode_layout.addWidget(self.move_confine)
         for strength_edit in (
             self.move_random_strength,
             self.move_away_strength,
@@ -464,6 +488,7 @@ class MainWindow(QMainWindow):
                        self.move_random, self.move_random_strength, self.move_away, self.move_away_strength,
                        self.move_ce, self.move_ce_strength, self.move_repulsion, self.move_repulsion_strength,
                        self.move_vertex_model, self.move_vertex_model_strength,
+                       self.move_repulsion_range, self.move_ce_min_spacing, self.move_confine,
                        self.move_division, self.move_division_n, self.move_division_method,
                        self.move_apoptosis, self.move_apoptosis_n, self.move_apoptosis_method,
                        self.ode_edit, self.params_edit, self.color_func_edit, self.T_edit, self.replicate_edit, self.repeats_edit]:
@@ -747,6 +772,7 @@ class MainWindow(QMainWindow):
             'Random': 'random',
             'Regular Grid': 'regular',
             'User define by import': 'import',
+            'Hexagonal (regular rows)': 'hexagonal',
         }
         mode = mode_map[self.grid_mode_combo.currentText()]
         from voronoi_grid import VoronoiGrid
@@ -1058,6 +1084,9 @@ class MainWindow(QMainWindow):
             'move_repulsion_strength': self.move_repulsion_strength.text(),
             'move_vertex_model': getattr(self, 'move_vertex_model', None) and self.move_vertex_model.isChecked(),
             'move_vertex_model_strength': getattr(self, 'move_vertex_model_strength', None) and self.move_vertex_model_strength.text(),
+            'move_repulsion_range': self.move_repulsion_range.text(),
+            'move_ce_min_spacing': self.move_ce_min_spacing.text(),
+            'move_confine': self.move_confine.isChecked(),
             'move_division': self.move_division.isChecked(),
             'move_division_n': self.move_division_n.value(),
             'move_division_method': self.move_division_method.currentIndex(),
@@ -1137,6 +1166,9 @@ class MainWindow(QMainWindow):
         if hasattr(self, 'move_vertex_model'):
             self.move_vertex_model.setChecked(config.get('move_vertex_model', False))
             self.move_vertex_model_strength.setText(config.get('move_vertex_model_strength', '0.05'))
+        self.move_repulsion_range.setText(str(config.get('move_repulsion_range', '1.5')))
+        self.move_ce_min_spacing.setText(str(config.get('move_ce_min_spacing', '0.0')))
+        self.move_confine.setChecked(bool(config.get('move_confine', False)))
         self.move_division.setChecked(config.get('move_division', False))
         self.move_division_n.setValue(config.get('move_division_n', 1))
         self.move_division_method.setCurrentIndex(config.get('move_division_method', 0))

@@ -106,8 +106,10 @@ Windows 可攜 ZIP 會將可編輯的 `templates/` 放在 EXE 旁。可在 **Tem
 
 ### 1. **細胞網格設定**
 
-- **Grid Mode（網格模式）**：可選蜂巢 (Honeycomb)、隨機 (Random)、規則網格 (Regular Grid)、自訂 (User-defined) 或匯入檔案 (Import from file)。
-- **網格參數**：設定網格形狀、細胞間距與位置隨機度。
+- **Grid Mode（網格模式）**：可選蜂巢 (Honeycomb)、隨機 (Random)、規則網格 (Regular Grid)、匯入檔案 (Import from file) 或六角規則列 (Hexagonal, regular rows)。
+  - **蜂巢**：每隔一列錯開半個細胞，列距為一個細胞間距，與舊版相同。
+  - **六角規則列**：列距為√3/2個細胞間距，每個細胞和六個鄰居的距離都是一個細胞間距。
+- **網格參數**：設定網格形狀、細胞間距與位置隨機度。細胞間距會等比例縮放整個格點與隨機偏移；間距為1.0時，蜂巢佈局與舊版相同。
 
 ### 2. **細胞移動模式**
 
@@ -118,6 +120,11 @@ Windows 可攜 ZIP 會將可編輯的 `templates/` 放在 EXE 旁。可在 **Tem
   - 鄰域排斥 (Repulsion: Neighbors, No Outer)
   - 細胞分裂 (Cell Division)（僅模擬中有效，預覽暫不支援互動）
   - 細胞凋亡 (Apoptosis)（同上）
+- 移動限制（在移動規則下方）：
+  - **Repulsion range（排斥距離）**：距離小於此值的鄰居會互相推開，預設1.5個細胞間距（與舊版相同）。設為初始細胞間距或更小，組織就不會持續擴張。
+  - **CE minimum spacing（CE最小間距）**：大於0時，趨向延伸讓細胞停在中線，不越過中線來回跳動，也不會讓兩個細胞靠得比此距離更近。預設0為舊規則，細胞可能擠到幾乎重疊。
+  - **Confine cells to the starting bounding box（限制在起始範圍內）**：細胞移出起始佈局的外接矩形（四邊各加半個細胞間距）時，會被反射回範圍內。
+  - 這些限制用於模擬與Experiments分頁；預覽中的 **Apply Movement** 仍使用舊規則。
 
 ### 3. **ODE 與參數**
 

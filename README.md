@@ -102,8 +102,10 @@ If FFMPEG is not installed or not in your PATH, matplotlib will not be able to s
 ## User Manual
 
 ### 1. **Cell Grid Settings**
-- **Grid Mode**: Choose from Honeycomb, Random, Regular Grid, User-defined, or Import from file.
-- **Grid Parameters**: Set grid shape, cell distance, and position randomness.
+- **Grid Mode**: Choose from Honeycomb, Random, Regular Grid, Import from file, or Hexagonal (regular rows).
+  - **Honeycomb** offsets every other row by half a cell and keeps a row spacing of one cell distance, as in earlier releases.
+  - **Hexagonal (regular rows)** uses a row spacing of √3/2 cell distances, so each cell is one cell distance from its six neighbours.
+- **Grid Parameters**: Set grid shape, cell distance, and position randomness. Cell distance scales the whole lattice and its jitter; at 1.0 the honeycomb layout is the same as in earlier releases.
 
 ### 2. **Cell Movement Modes**
 - Check one or more movement rules:
@@ -113,6 +115,11 @@ If FFMPEG is not installed or not in your PATH, matplotlib will not be able to s
   - Repulsion (Neighbors, No Outer)
   - Cell Division (checkbox, not yet interactive in preview)
   - Apoptosis (checkbox, not yet interactive in preview)
+- Movement limits (below the movement rules):
+  - **Repulsion range**: neighbours closer than this distance push each other apart (default 1.5 cell distances, as in earlier releases). A range at or below the starting cell distance stops the sheet from spreading.
+  - **CE minimum spacing**: when above 0, convergent extension stops each cell at the midline and does not move two cells closer than this distance (default 0, the earlier rule, under which cells can crowd to almost the same point).
+  - **Confine cells to the starting bounding box**: cells that move out of the starting layout's bounding box, widened by half a cell distance, are reflected back inside.
+  - These limits apply to simulations and to the Experiments tab; **Apply Movement** in the preview still uses the earlier rules.
 
 ### 3. **ODE and Parameters**
 - Edit the ODE function and simulation parameters directly in the provided text boxes.

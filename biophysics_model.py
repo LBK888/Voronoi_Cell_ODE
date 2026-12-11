@@ -62,22 +62,27 @@ class BiophysicsModel:
         cell_ids = np.arange(len(Y), dtype=int)
         next_cell_id = len(cell_ids)
         cell_ids_history = [cell_ids.copy()]
+        if (self.vor_grid is not None and self.movement_plan is not None
+                and self.movement_plan.confine):
+            # The confinement box is the bounding box of the starting layout.
+            self.vor_grid.set_confinement_box(self.movement_plan.confine_margin)
         if frame_callback is not None:
             frame_callback(history[-1], self.vor_grid)
-        
+
         total_steps = len(t_eval) - 1
-        
+
         # Use range instead of trange to avoid terminal clutter when using UI, but keep trange if progress_callback is None maybe?
         iterator = range(1, len(t_eval))
-        
+
         warnings_emitted = 0
-        
+
         for i, t in zip(iterator, t_eval[1:]):
             if check_cancel is not None and check_cancel():
                 break
 
-            # ODE
-            dY = self.ode_func(Y, t, self.params, self.vor_grid.cells)
+            # ODE: forward Euler evaluates the derivative at the start of the
+            # step, with the state Y and the time t_eval[i - 1] it belongs to.
+            dY = self.ode_func(Y, t_eval[i - 1], self.params, self.vor_grid.cells)
             Y = Y + dY * self.params['dT']
 
             # Biological Linter Check (加入開關機制)
